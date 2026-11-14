@@ -46,19 +46,41 @@
 2. 初始化表结构：
    执行 `src/main/resources/schema.sql`。
 
-### 3. 修改配置
-编辑 `src/main/resources/application.properties`，建议通过环境变量覆盖以下配置：
-- `DB_URL`: 数据库连接 URL
-- `DB_USERNAME`: 数据库用户名
-- `DB_PASSWORD`: 数据库密码
-- `APP_JWT_SECRET`: JWT 密钥 (生产环境必填)
-- `APP_CORS_ALLOWED_ORIGINS`: 跨域允许域名
-- `APP_MAIL_HOST`/`PORT`/`USERNAME`/`PASSWORD`: 邮件服务器配置 (用于评论验证码)
+### 3. 配置凭据（本地开发）
+
+复制模板并填写真实值：
+
+```bash
+cp application-secret.properties.example application-secret.properties
+```
+
+| 变量 | 说明 |
+|---|---|
+| `DB_URL` | 数据库连接地址（主机/端口/库名，按本地环境填写） |
+| `DB_USERNAME` / `DB_PASSWORD` | 本地 MySQL 账号 |
+| `APP_CORS_ALLOWED_ORIGINS` | 允许的 Origin 白名单（必填）：浏览器对 POST/PUT/DELETE 会携带 Origin，未放行会返回 403 |
+| `APP_JWT_SECRET` | Base64 编码、解码后 ≥32 字节；生成方式见模板内注释 |
+| `APP_MAIL_*` | 可选，留空则跳过发信，不影响启动 |
+
+`application-secret.properties` 位于项目根目录，已被 `.gitignore` 排除：不提交进 jar。它仅在 `dev` profile 下由 `spring.config.import` 加载（不被打包进 jar 包），路径相对**工作目录**，因此工作目录必须是 `fc-cms`。
 
 ### 4. 运行
+
 ```bash
-./gradlew bootRun
+./gradlew bootRun --args="--spring.profiles.active=dev"
 ```
+
+IDEA：Spring Boot 运行配置的 `Active profiles` 填 `dev`，Program arguments 留空。
+
+验证：日志出现 `The following 1 profile is active: "dev"`，且数据库连接成功。
+
+### 5. 测试
+
+```bash
+./gradlew test
+```
+
+测试使用 H2 与测试专用假密钥，不读取本地凭据文件。
 
 ## Docker 部署
 

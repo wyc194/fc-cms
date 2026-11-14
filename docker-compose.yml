@@ -6,11 +6,11 @@ services:
     restart: always
     environment:
       - SPRING_PROFILES_ACTIVE=prod
-      - SPRING_DATASOURCE_URL=${DB_URL:-jdbc:mysql://host.docker.internal:3306/fc_cms?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
-      - SPRING_DATASOURCE_USERNAME=${DB_USERNAME:-root}
-      - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:-password}
-      - APP_JWT_SECRET=${APP_JWT_SECRET:-jwt_secret}
-      - APP_CORS_ALLOWED_ORIGINS=${APP_CORS_ALLOWED_ORIGINS:-https://freecity.club}
+      - SPRING_DATASOURCE_URL=${DB_URL:?请在 .env 中设置 DB_URL}
+      - SPRING_DATASOURCE_USERNAME=${DB_USERNAME:?请在 .env 中设置 DB_USERNAME}
+      - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:?请在 .env 中设置 DB_PASSWORD}
+      - APP_JWT_SECRET=${APP_JWT_SECRET:?请在 .env 中设置 APP_JWT_SECRET}
+      - APP_CORS_ALLOWED_ORIGINS=${APP_CORS_ALLOWED_ORIGINS:?请在 .env 中设置 APP_CORS_ALLOWED_ORIGINS}
       # 邮件服务环境变量
       - APP_MAIL_HOST=${APP_MAIL_HOST:-}
       - APP_MAIL_PORT=${APP_MAIL_PORT:-}

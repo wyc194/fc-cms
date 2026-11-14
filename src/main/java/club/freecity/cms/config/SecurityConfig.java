@@ -35,6 +35,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.beans.factory.annotation.Value;
 import java.util.Arrays;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -94,12 +95,14 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        if (allowedOrigins != null && !allowedOrigins.isEmpty()) {
-            configuration.setAllowedOrigins(Arrays.asList(allowedOrigins.split(",")));
+        List<String> origins = (allowedOrigins == null || allowedOrigins.isBlank())
+                ? List.of()
+                : Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+        if (origins.isEmpty()) {
+            // 未配置白名单时拒绝跨域请求，避免回退成任意来源
+            log.warn("app.cors.allowed-origins 未配置，跨域请求将被拒绝");
         } else {
-            // allowCredentials=true 时禁止使用 "*"，否则运行时抛出 IllegalArgumentException，
-            // 这里回退为 originPatterns 以保持合法组合
-            configuration.setAllowedOriginPatterns(Arrays.asList("*"));
+            configuration.setAllowedOrigins(origins);
         }
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With", "X-Tenant-Id"));

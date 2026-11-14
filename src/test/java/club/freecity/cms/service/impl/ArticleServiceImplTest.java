@@ -3,11 +3,13 @@ package club.freecity.cms.service.impl;
 import club.freecity.cms.dto.ArticleDto;
 import club.freecity.cms.entity.Article;
 import club.freecity.cms.entity.Category;
+import club.freecity.cms.exception.BusinessException;
 import club.freecity.cms.repository.ArticleRepository;
 import club.freecity.cms.repository.CategoryRepository;
 import club.freecity.cms.repository.TagRepository;
 import club.freecity.cms.service.CategoryService;
 import club.freecity.cms.service.TagService;
+import club.freecity.cms.service.TenantQuotaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,7 @@ import java.util.Collections;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -41,6 +44,8 @@ class ArticleServiceImplTest {
     private TagRepository tagRepository;
     @Mock
     private TagService tagService;
+    @Mock
+    private TenantQuotaService tenantQuotaService;
 
     @InjectMocks
     private ArticleServiceImpl articleService;
@@ -124,6 +129,59 @@ class ArticleServiceImplTest {
         // Assert
         assertThat(testArticle.getViewCount()).isEqualTo(6);
         verify(articleRepository).save(testArticle);
+    }
+
+    @Test
+    @DisplayName("新建文章 - 未超套餐限额时正常保存")
+    void saveArticle_NewArticle_WithinQuota_Success() {
+        // Arrange
+        ArticleDto dto = new ArticleDto();
+        dto.setTitle("New Article");
+        dto.setContent("Content");
+        when(articleRepository.save(any(Article.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        ArticleDto result = articleService.saveArticle(dto);
+
+        // Assert
+        assertThat(result).isNotNull();
+        assertThat(result.getTitle()).isEqualTo("New Article");
+        verify(tenantQuotaService).assertCanCreateArticle();
+        verify(articleRepository).save(any(Article.class));
+    }
+
+    @Test
+    @DisplayName("新建文章 - 超出套餐限额时抛出异常且不落库")
+    void saveArticle_NewArticle_QuotaExceeded_ThrowsException() {
+        // Arrange
+        ArticleDto dto = new ArticleDto();
+        dto.setTitle("Over Limit");
+        dto.setContent("Content");
+        doThrow(new BusinessException("文章数量已达套餐上限（5 篇），请升级套餐"))
+                .when(tenantQuotaService).assertCanCreateArticle();
+
+        // Act & Assert
+        assertThatThrownBy(() -> articleService.saveArticle(dto))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("套餐上限");
+        verify(articleRepository, never()).save(any(Article.class));
+    }
+
+    @Test
+    @DisplayName("更新已有文章 - 不触发套餐限额校验")
+    void saveArticle_ExistingArticle_SkipsQuotaCheck() {
+        // Arrange
+        ArticleDto dto = new ArticleDto();
+        dto.setId(9L);
+        dto.setTitle("Updated");
+        dto.setContent("Content");
+        when(articleRepository.save(any(Article.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        articleService.saveArticle(dto);
+
+        // Assert
+        verify(tenantQuotaService, never()).assertCanCreateArticle();
     }
 
     @Test

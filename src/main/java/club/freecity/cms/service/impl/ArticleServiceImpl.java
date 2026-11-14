@@ -13,6 +13,7 @@ import club.freecity.cms.repository.TagRepository;
 import club.freecity.cms.service.ArticleService;
 import club.freecity.cms.service.CategoryService;
 import club.freecity.cms.service.TagService;
+import club.freecity.cms.service.TenantQuotaService;
 import club.freecity.cms.util.MarkdownUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -39,10 +40,16 @@ public class ArticleServiceImpl implements ArticleService {
     private final CategoryRepository categoryRepository;
     private final TagRepository tagRepository;
     private final TagService tagService;
+    private final TenantQuotaService tenantQuotaService;
 
     @Override
     @Transactional
     public ArticleDto saveArticle(ArticleDto articleDto) {
+        // 新建文章前校验套餐限额（草稿同样计入）
+        if (articleDto.getId() == null) {
+            tenantQuotaService.assertCanCreateArticle();
+        }
+
         // 安全清洗标题和摘要
         if (articleDto.getTitle() != null) {
             articleDto.setTitle(MarkdownUtils.sanitizeText(articleDto.getTitle()));

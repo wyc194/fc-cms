@@ -1,3 +1,4 @@
+### Gradle ###
 .gradle
 build/
 !gradle/wrapper/gradle-wrapper.jar
@@ -35,6 +36,9 @@ out/
 ### VS Code ###
 .vscode/
 
+### Trae ###
+.trae/
+
 ### Custom ###
 SERVER_DEPLOYMENT_GUIDE.md
 node_modules/
@@ -43,5 +47,7 @@ uploads/
 *.db
 .env
 .env.local
-application-dev.properties
+# 本地真实凭据文件（模板见 application-secret.properties.example）
+application-secret.properties
+# 初始化数据库文件，不提交
 data.sql

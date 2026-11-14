@@ -5,11 +5,10 @@ import club.freecity.cms.converter.BeanConverter;
 import club.freecity.cms.dto.MediaAssetDto;
 import club.freecity.cms.dto.StorageStatsDto;
 import club.freecity.cms.entity.MediaAsset;
-import club.freecity.cms.entity.Tenant;
 import club.freecity.cms.exception.BusinessException;
 import club.freecity.cms.repository.MediaAssetRepository;
-import club.freecity.cms.repository.TenantRepository;
 import club.freecity.cms.service.FileService;
+import club.freecity.cms.service.TenantQuotaService;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,7 +42,7 @@ public class FileServiceImpl implements FileService {
     private DataSize maxFileSize;
 
     private final MediaAssetRepository mediaAssetRepository;
-    private final TenantRepository tenantRepository;
+    private final TenantQuotaService tenantQuotaService;
 
     // 允许上传的文件后缀白名单
     private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(
@@ -83,18 +82,11 @@ public class FileServiceImpl implements FileService {
             return new StorageStatsDto(0L, 0L, 0.0);
         }
 
-        // 1. 获取已用空间 (Byte)
-        // 注意：由于启用了租户过滤器，这里只会查到当前租户的记录
-        Long usedSize = mediaAssetRepository.findAll().stream()
-                .mapToLong(MediaAsset::getSize)
-                .sum();
+        // 1. 获取已用空间 (Byte)，按租户维度显式统计
+        Long usedSize = mediaAssetRepository.sumSizeByTenantId(tenantId);
 
-        // 2. 获取总容量限制 (MB -> Byte)
-        Long totalSizeInBytes = 100 * 1024 * 1024L; // 默认 100MB
-        Optional<Tenant> tenantOpt = tenantRepository.findById(tenantId);
-        if (tenantOpt.isPresent() && tenantOpt.get().getPackageInfo() != null) {
-            totalSizeInBytes = tenantOpt.get().getPackageInfo().getMaxStorage() * 1024 * 1024L;
-        }
+        // 2. 获取总容量限制 (MB -> Byte)，与配额校验使用同一来源
+        Long totalSizeInBytes = tenantQuotaService.getMaxStorageMb(tenantId) * 1024 * 1024L;
 
         // 3. 计算百分比
         Double percentage = totalSizeInBytes > 0 ? (usedSize.doubleValue() / totalSizeInBytes.doubleValue()) * 100 : 0.0;
@@ -118,6 +110,7 @@ public class FileServiceImpl implements FileService {
             throw new BusinessException("文件大小超过限制 (最大 " + maxFileSize.toMegabytes() + "MB)");
         }
 
+        // 0.1 校验租户套餐存储额度（放在格式校验之后，避免无效文件触发配额查询）
         String originalFilename = file.getOriginalFilename();
         String contentType = file.getContentType();
         
@@ -137,6 +130,9 @@ public class FileServiceImpl implements FileService {
 
         // 3. 深度安全校验：校验文件头 Magic Number
         validateMagicNumber(file, extension);
+
+        // 4. 校验租户套餐存储额度（仅在文件通过格式校验后执行）
+        tenantQuotaService.assertCanUpload(file.getSize());
 
         String tenantCode = TenantContext.getCurrentTenantCode();
         if (tenantCode == null) {

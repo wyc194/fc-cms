@@ -20,6 +20,9 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
     Page<Article> findByTagsIdAndPublishedTrue(Long tagId, Pageable pageable);
     long countByPublishedTrue();
 
+    /** 统计指定租户的文章总数（含草稿）。租户维度显式指定，不依赖会话过滤器状态。 */
+    long countByTenantId(Long tenantId);
+
     @Query("SELECT SUBSTRING(CAST(a.createTime AS string), 1, 4) AS year, COUNT(a) FROM Article a WHERE a.published = true GROUP BY year ORDER BY year DESC")
     List<Object[]> countArticlesByYear();
 

@@ -2,7 +2,7 @@ package club.freecity.cms.service.impl;
 
 import club.freecity.cms.exception.BusinessException;
 import club.freecity.cms.repository.MediaAssetRepository;
-import club.freecity.cms.repository.TenantRepository;
+import club.freecity.cms.service.TenantQuotaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ class FileServiceImplTest {
     @Mock
     private MediaAssetRepository mediaAssetRepository;
     @Mock
-    private TenantRepository tenantRepository;
+    private TenantQuotaService tenantQuotaService;
 
     @InjectMocks
     private FileServiceImpl fileService;
@@ -62,6 +62,38 @@ class FileServiceImplTest {
         assertThatThrownBy(() -> fileService.uploadFile(file))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("文件大小超过限制");
+    }
+
+    @Test
+    @DisplayName("上传文件 - 超出套餐存储额度时抛出异常")
+    void uploadFile_QuotaExceeded_ThrowsException() {
+        // Arrange：使用 .txt（跳过文件头校验），确保能走到配额检查
+        MultipartFile file = mock(MultipartFile.class);
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn(1024L);
+        when(file.getOriginalFilename()).thenReturn("test.txt");
+        when(file.getContentType()).thenReturn("text/plain");
+        doThrow(new BusinessException("存储空间不足")).when(tenantQuotaService).assertCanUpload(anyLong());
+
+        // Act & Assert
+        assertThatThrownBy(() -> fileService.uploadFile(file))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("存储空间不足");
+        verify(mediaAssetRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("上传文件 - 格式校验失败时不触发配额查询")
+    void uploadFile_InvalidExtension_DoesNotCheckQuota() {
+        MultipartFile file = mock(MultipartFile.class);
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn(1024L);
+        when(file.getOriginalFilename()).thenReturn("test.exe");
+
+        assertThatThrownBy(() -> fileService.uploadFile(file))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不支持的文件格式");
+        verify(tenantQuotaService, never()).assertCanUpload(anyLong());
     }
 
     @Test

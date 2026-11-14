@@ -23,4 +23,6 @@ public interface CommentRepository extends JpaRepository<Comment, Long>, JpaSpec
     @Modifying
     @Query("UPDATE Comment c SET c.status = :status WHERE c.id IN :ids")
     void updateStatusByIds(List<Long> ids, Integer status);
+
+    long countByStatus(Integer status);
 }
