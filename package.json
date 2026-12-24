@@ -9,6 +9,6 @@
   "devDependencies": {
     "esbuild": "^0.28.1",
     "html-minifier": "^4.0.0",
-    "glob": "^8.0.0"
+    "glob": "^14.0.6"
   }
 }
