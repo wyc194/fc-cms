@@ -126,7 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             li.innerHTML = `
-                <a href="/article/${item.id}">
+                <a href="${item.publicUrl}">
                     <div class="search-result-title">${highlight(item.title)}</div>
                     <div class="search-result-content">${highlight(item.summary)}</div>
                 </a>

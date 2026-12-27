@@ -23,7 +23,7 @@
                 <th:block th:each="archiveEntry : ${archiveArticles}">
                     <div class="article-sort-item year" th:text="${archiveEntry.key}">2022</div>
                     <div class="article-sort-item" th:each="article : ${archiveEntry.value}">
-                        <a class="article-sort-item-img" th:href="@{'/article/' + ${article.id}}" th:title="${article.title}">
+                        <a class="article-sort-item-img" th:href="${article.publicUrl}" th:title="${article.title}">
                             <img th:src="${tenantConfig?.webInfo?.loadingImg ?: '/img/loading.gif'}" th:data-lazy-src="${article.thumbnail ?: (tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg')}"
                                  th:data-not-found-img="${tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg'}"
                                  onerror="this.onerror=null;this.src=this.getAttribute('data-not-found-img')" th:alt="${article.title}">
@@ -35,7 +35,7 @@
                                       th:title="'发表于 ' + ${#temporals.format(article.createTime, 'yyyy-MM-dd HH:mm:ss')}"
                                       th:text="${#temporals.format(article.createTime, 'yyyy-MM-dd')}">2022-08-18</time>
                             </div>
-                            <a class="article-sort-item-title" th:href="@{'/article/' + ${article.id}}"
+                            <a class="article-sort-item-title" th:href="${article.publicUrl}"
                                th:title="${article.title}" th:text="${article.title}">文章标题</a>
                         </div>
                     </div>

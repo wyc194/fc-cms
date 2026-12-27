@@ -25,6 +25,9 @@ public class ArticleDto {
 
     private String summary;
     private String thumbnail;
+    private String slug;
+    private String seoDescription;
+    private String seoKeywords;
     private Integer viewCount;
     private Integer commentCount;
     private Integer likeCount;
@@ -34,4 +37,9 @@ public class ArticleDto {
     private Set<TagDto> tags;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
+
+    /** 公开访问路径 */
+    public String getPublicUrl() {
+        return "/article/" + slug;
+    }
 }

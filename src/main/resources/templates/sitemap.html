@@ -154,7 +154,7 @@
         <div class="section-title"><i class="fas fa-file-alt"></i> 文章索引</div>
         <div class="link-grid">
             <div class="link-item" th:each="article : ${allArticles}">
-                <a th:href="@{'/article/' + ${article.id}}" th:text="${article.title}">文章标题</a>
+                <a th:href="${article.publicUrl}" th:text="${article.title}">文章标题</a>
                 <time th:text="${#temporals.format(article.createTime, 'yyyy-MM-dd')}">2024-01-01</time>
             </div>
         </div>

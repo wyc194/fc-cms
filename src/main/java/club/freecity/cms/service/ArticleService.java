@@ -13,6 +13,7 @@ public interface ArticleService {
     ArticleDto updateArticle(@NotNull ArticleDto articleDto);
     void deleteArticle(@NotNull Long id);
     ArticleDto getArticleById(@NotNull Long id);
+    ArticleDto getArticleBySlug(@NotNull String slug);
     Page<ArticleDto> listAllArticles(String title, Boolean published, Pageable pageable);
     Page<ArticleDto> listPublishedArticles(Pageable pageable);
     Page<ArticleDto> listArticlesByCategory(@NotNull Long categoryId, Pageable pageable);

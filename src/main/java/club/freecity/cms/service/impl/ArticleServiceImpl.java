@@ -1,5 +1,6 @@
 package club.freecity.cms.service.impl;
 
+import club.freecity.cms.common.TenantContext;
 import club.freecity.cms.dto.ArticleDto;
 import club.freecity.cms.dto.ArchiveDto;
 import club.freecity.cms.dto.TagDto;
@@ -15,12 +16,14 @@ import club.freecity.cms.service.CategoryService;
 import club.freecity.cms.service.TagService;
 import club.freecity.cms.service.TenantQuotaService;
 import club.freecity.cms.util.MarkdownUtils;
+import club.freecity.cms.util.SlugUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 import jakarta.persistence.criteria.Predicate;
 import java.time.LocalDateTime;
@@ -97,6 +100,9 @@ public class ArticleServiceImpl implements ArticleService {
         if (article.getPublished() == null) article.setPublished(false);
         if (article.getTop() == null) article.setTop(false);
 
+        // 生成 slug，租户内保证唯一
+        ensureSlug(article, articleDto);
+
         Article savedArticle = articleRepository.save(article);
         
         // 更新分类计数
@@ -153,6 +159,16 @@ public class ArticleServiceImpl implements ArticleService {
 
         BeanConverter.updateEntity(article, articleDto);
         article.setUpdateTime(LocalDateTime.now());
+
+        // slug：未传则保留原值，避免改标题时静默改链
+        resolveSlugOnUpdate(article, articleDto);
+        // SEO 字段：null 视为未提交，保留原值
+        if (articleDto.getSeoDescription() != null) {
+            article.setSeoDescription(articleDto.getSeoDescription());
+        }
+        if (articleDto.getSeoKeywords() != null) {
+            article.setSeoKeywords(articleDto.getSeoKeywords());
+        }
 
         // 更新分类关联
         if (newCategoryId != null) {
@@ -342,5 +358,77 @@ public class ArticleServiceImpl implements ArticleService {
     public Page<ArticleDto> searchArticles(String keyword, Pageable pageable) {
         return articleRepository.searchArticles(keyword, pageable)
                 .map(BeanConverter::toDto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ArticleDto getArticleBySlug(String slug) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        if (tenantId == null) {
+            return null;
+        }
+        return articleRepository.findBySlugAndTenantId(slug, tenantId)
+                .map(article -> {
+                    ArticleDto dto = BeanConverter.toDto(article);
+                    if (dto.getContent() != null) {
+                        dto.setRenderedContent(MarkdownUtils.renderHtml(dto.getContent()));
+                    }
+                    return dto;
+                })
+                .orElse(null);
+    }
+
+    // ---- slug 生成与租户内唯一性保证 ----
+
+    /** 新建时：用户给了 slug 就规范化它，否则按标题生成；最终保证租户内唯一。 */
+    private void ensureSlug(Article article, ArticleDto dto) {
+        Long tenantId = currentTenantId(article);
+        String desired = StringUtils.hasText(dto.getSlug())
+                ? SlugUtils.normalize(dto.getSlug())
+                : SlugUtils.fromTitle(dto.getTitle());
+        if (!StringUtils.hasText(desired)) {
+            desired = SlugUtils.withRandomSuffix("post");
+        }
+        article.setSlug(uniqueSlug(desired, tenantId, article.getId()));
+    }
+
+    /** 更新时：用户给了 slug 才改（规范化+校验唯一），否则保留原值，原值为空时按标题补生成。 */
+    private void resolveSlugOnUpdate(Article article, ArticleDto dto) {
+        if (StringUtils.hasText(dto.getSlug())) {
+            String desired = SlugUtils.normalize(dto.getSlug());
+            // 无效手填值（清洗后为空）直接忽略，保留原 slug
+            if (StringUtils.hasText(desired) && !desired.equals(article.getSlug())) {
+                article.setSlug(uniqueSlug(desired, currentTenantId(article), article.getId()));
+            }
+        } else if (!StringUtils.hasText(article.getSlug())) {
+            String desired = SlugUtils.fromTitle(dto.getTitle());
+            article.setSlug(uniqueSlug(desired, currentTenantId(article), article.getId()));
+        }
+    }
+
+    private Long currentTenantId(Article article) {
+        Long tenantId = TenantContext.getCurrentTenantId();
+        return tenantId != null ? tenantId : article.getTenantId();
+    }
+
+    /** 冲突时改写为「语义段-随机后缀」重试，不暴露同名篇数；重试耗尽仍冲突则抛业务异常。 */
+    private String uniqueSlug(String base, Long tenantId, Long excludeId) {
+        String candidate = base;
+        for (int i = 0; i < 5; i++) {
+            if (tenantId == null || !isSlugTaken(candidate, tenantId, excludeId)) {
+                return candidate;
+            }
+            candidate = SlugUtils.withRandomSuffix(base);
+        }
+        if (tenantId == null || !isSlugTaken(candidate, tenantId, excludeId)) {
+            return candidate;
+        }
+        throw new BusinessException("无法生成唯一的文章链接别名，请手动指定 slug");
+    }
+
+    private boolean isSlugTaken(String slug, Long tenantId, Long excludeId) {
+        return excludeId == null
+                ? articleRepository.existsBySlugAndTenantId(slug, tenantId)
+                : articleRepository.existsBySlugAndTenantIdAndIdNot(slug, tenantId, excludeId);
     }
 }

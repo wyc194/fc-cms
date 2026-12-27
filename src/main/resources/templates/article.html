@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{template::common_head(${article.title} + ' | ' + ${tenantConfig?.name ?: 'FreeCity'}, ${article.summary}, ${pageKeywords})}">
+<head th:replace="~{template::common_head(${article.title} + ' | ' + ${tenantConfig?.name ?: 'FreeCity'}, ${article.seoDescription ?: article.summary}, ${pageKeywords})}">
 </head>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
 <body>
@@ -64,7 +64,7 @@
                 <div class="post-copyright__type">
                     <span class="post-copyright-meta">文章链接: </span>
                     <span class="post-copyright-info">
-                        <a th:href="@{'/article/' + ${article.id}}" id="post-url"></a>
+                        <a th:href="${article.publicUrl}" id="post-url"></a>
                     </span>
                 </div>
                 <div class="post-copyright__notice">
@@ -116,7 +116,7 @@
             </div>
             <nav class="pagination-post" id="pagination">
                 <div class="prev-post pull-left" th:if="${prevArticle != null}" th:classappend="${nextArticle == null} ? 'pull-full' : ''">
-                    <a th:href="@{'/article/' + ${prevArticle.id}}">
+                    <a th:href="${prevArticle.publicUrl}">
                         <img class="prev-cover" th:src="${tenantConfig?.webInfo?.loadingImg ?: '/img/loading.gif'}"
                              th:data-lazy-src="${prevArticle.thumbnail ?: (tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg')}"
                              th:data-not-found-img="${tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg'}"
@@ -128,7 +128,7 @@
                     </a>
                 </div>
                 <div class="next-post pull-right" th:if="${nextArticle != null}" th:classappend="${prevArticle == null} ? 'pull-full' : ''">
-                    <a th:href="@{'/article/' + ${nextArticle.id}}">
+                    <a th:href="${nextArticle.publicUrl}">
                         <img class="next-cover" th:src="${tenantConfig?.webInfo?.loadingImg ?: '/img/loading.gif'}"
                              th:data-lazy-src="${nextArticle.thumbnail ?: (tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg')}"
                              th:data-not-found-img="${tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg'}"
@@ -147,7 +147,7 @@
                 </div>
                 <div class="relatedPosts-list">
                     <div th:each="related : ${relatedArticles}">
-                        <a th:href="@{'/article/' + ${related.id}}" th:title="${related.title}">
+                        <a th:href="${related.publicUrl}" th:title="${related.title}">
                             <img class="cover" th:src="${tenantConfig?.webInfo?.loadingImg ?: '/img/loading.gif'}"
                                  th:data-lazy-src="${related.thumbnail ?: (tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg')}"
                                  th:data-not-found-img="${tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg'}"

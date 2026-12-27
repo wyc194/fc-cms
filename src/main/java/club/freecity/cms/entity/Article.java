@@ -45,6 +45,15 @@ public class Article extends BaseTenantEntity {
     @Column(name = "top")
     private Boolean top = false;
 
+    @Column(name = "slug", length = 120)
+    private String slug;
+
+    @Column(name = "seo_description", length = 255)
+    private String seoDescription;
+
+    @Column(name = "seo_keywords", length = 255)
+    private String seoKeywords;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private Category category;

@@ -38,7 +38,7 @@
 
     <!-- 文章详情页 -->
     <url th:each="article : ${articles}">
-        <loc th:text="${baseUrl} + '/article/' + ${article.id}"></loc>
+        <loc th:text="${articleUrls[article.id]}"></loc>
         <lastmod th:text="${#temporals.format(article.updateTime ?: article.createTime, 'yyyy-MM-dd')}"></lastmod>
         <changefreq>weekly</changefreq>
         <priority>0.9</priority>

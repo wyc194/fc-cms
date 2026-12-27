@@ -39,7 +39,7 @@
             <!-- 最新文章列表 -->
             <div class="recent-post-item" th:each="article,iterStat : ${articles.content}">
                 <div class="post_cover" th:classappend="${iterStat.odd} ? 'left_radius' : 'right_radius'">
-                    <a th:href="@{'/article/' + ${article.id}}" th:title="${article.title}">
+                    <a th:href="${article.publicUrl}" th:title="${article.title}">
                         <img class="post_bg"
                             th:src="${tenantConfig?.webInfo?.loadingImg ?: '/img/loading.gif'}"
                             th:data-lazy-src="${article.thumbnail ?: (tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg')}"
@@ -49,7 +49,7 @@
                     </a>
                 </div>
                 <div class="recent-post-info">
-                    <a class="article-title" th:href="@{'/article/' + ${article.id}}" th:title="${article.title}" th:text="${article.title}"></a>
+                    <a class="article-title" th:href="${article.publicUrl}" th:title="${article.title}" th:text="${article.title}"></a>
                     <div class="article-meta-wrap">
                         <span class="post-meta-date">
                             <i class="far fa-calendar-alt"></i>
@@ -65,7 +65,7 @@
                         <span class="article-meta">
                             <span class="article-meta__separator">|</span>
                             <i class="fas fa-comments"></i>
-                            <a th:href="@{'/article/' + ${article.id} + '#post-comment'}" itemprop="discussionUrl">
+                            <a th:href="${article.publicUrl} + '#post-comment'" itemprop="discussionUrl">
                                 <span th:text="${article.commentCount}"></span>
                             </a>
                             <span class="article-meta-label"> 条评论</span>

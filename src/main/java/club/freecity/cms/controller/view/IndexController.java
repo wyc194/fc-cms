@@ -10,6 +10,7 @@ import club.freecity.cms.service.TenantService;
 import club.freecity.cms.dto.TenantDto;
 import club.freecity.cms.dto.WebInfo;
 import club.freecity.cms.util.MarkdownUtils;
+import club.freecity.cms.util.RssFeedBuilder;
 import club.freecity.cms.dto.CategoryDto;
 import club.freecity.cms.dto.TagDto;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.StringUtils;
@@ -28,8 +30,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 import club.freecity.cms.dto.ToolPage;
 
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -67,36 +74,81 @@ public class IndexController {
         return "index";
     }
 
-    @GetMapping("/article/{id}")
-    public String articleDetail(@PathVariable Long id, Model model,
-                                @PageableDefault(size = 10, sort = "createTime", direction = Sort.Direction.DESC) Pageable pageable) {
-        ArticleDto article = articleService.getArticleById(id);
+    /** 文章详情页：仅 slug 访问，公开 ID 路由已关闭（防枚举）。 */
+    @GetMapping("/article/{slug}")
+    public String articleDetailBySlug(@PathVariable String slug, Model model) {
+        ArticleDto article = articleService.getArticleBySlug(slug);
         if (article == null || !Boolean.TRUE.equals(article.getPublished())) {
             throw new BusinessException(ResultCode.NOT_FOUND.getCode(), "文章不存在或未发布");
         }
 
         // 增加阅读量
-        articleService.incrementViewCount(id);
+        articleService.incrementViewCount(article.getId());
         // 更新当前对象的阅读量，以便前端显示
         article.setViewCount(article.getViewCount() + 1);
 
+        populateArticleDetail(model, article);
+        return "article";
+    }
+
+    /** 详情页公共模型：上下篇、SEO meta、相关文章与侧栏。 */
+    private void populateArticleDetail(Model model, ArticleDto article) {
         model.addAttribute("article", article);
         model.addAttribute("prevArticle", articleService.getPreviousArticle(article.getCreateTime()));
         model.addAttribute("nextArticle", articleService.getNextArticle(article.getCreateTime()));
-        if (article.getTags() != null && !article.getTags().isEmpty()) {
-            String tagsJoined = article.getTags().stream()
-                    .map(t -> t.getName())
-                    .collect(java.util.stream.Collectors.joining(", "));
-            String pageKeywords = (article.getTitle() != null ? article.getTitle() : "") 
-                    + (tagsJoined.isEmpty() ? "" : ", " + tagsJoined);
-            model.addAttribute("pageKeywords", pageKeywords);
+
+        // canonical/og:url/JSON-LD 统一归一到 slug 地址
+        String baseUrl = ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString();
+        model.addAttribute("currentUrl", buildEncodedUrl(baseUrl, article.getPublicUrl()));
+
+        model.addAttribute("pageDescription",
+                StringUtils.hasText(article.getSeoDescription()) ? article.getSeoDescription() : article.getSummary());
+
+        if (StringUtils.hasText(article.getSeoKeywords())) {
+            model.addAttribute("pageKeywords", article.getSeoKeywords());
+        } else if (article.getTags() != null && !article.getTags().isEmpty()) {
+            String tagsJoined = article.getTags().stream().map(TagDto::getName).collect(Collectors.joining(", "));
+            String keywords = (article.getTitle() != null ? article.getTitle() : "") + ", " + tagsJoined;
+            model.addAttribute("pageKeywords", keywords);
         }
-        
+
         Long categoryId = article.getCategory() != null ? article.getCategory().getId() : null;
         model.addAttribute("relatedArticles", articleService.listRelatedArticles(article.getId(), categoryId));
-        
         addAsideModelAttributes(model);
-        return "article";
+    }
+
+    /** 绝对地址 + 路径段 URL 编码（中文 slug），canonical/RSS/sitemap 共用。 */
+    private String buildEncodedUrl(String baseUrl, String path) {
+        return baseUrl + UriUtils.encodePath(path, StandardCharsets.UTF_8);
+    }
+
+    /** RSS：最近 20 篇已发布文章。 */
+    @GetMapping(value = "/rss.xml", produces = MediaType.APPLICATION_XML_VALUE)
+    public ResponseEntity<String> rss() {
+        TenantDto tenant = tenantService.getCurrentTenantConfig();
+        WebInfo webInfo = tenant.getWebInfo();
+        String baseUrl = ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString();
+
+        List<ArticleDto> latest = articleService
+                .listPublishedArticles(PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createTime")))
+                .getContent();
+
+        List<RssFeedBuilder.Item> items = latest.stream()
+                .map(a -> new RssFeedBuilder.Item(
+                        a.getTitle(),
+                        buildEncodedUrl(baseUrl, a.getPublicUrl()),
+                        StringUtils.hasText(a.getSeoDescription()) ? a.getSeoDescription() : a.getSummary(),
+                        ZonedDateTime.of(a.getCreateTime(), ZoneId.systemDefault())
+                                .format(DateTimeFormatter.RFC_1123_DATE_TIME)))
+                .toList();
+
+        String feedTitle = (webInfo != null && StringUtils.hasText(webInfo.getTitle()))
+                ? webInfo.getTitle() : StringUtils.hasText(tenant.getName()) ? tenant.getName() : "FreeCity";
+        String feedDescription = (webInfo != null && StringUtils.hasText(webInfo.getDescription()))
+                ? webInfo.getDescription() : "";
+
+        String xml = RssFeedBuilder.build(feedTitle, baseUrl + "/", feedDescription, "zh-cn", items);
+        return ResponseEntity.ok().body(xml);
     }
 
     @GetMapping({"/categories", "/categories.html", "/category/{id}"})
@@ -215,7 +267,13 @@ public class IndexController {
                 .toUriString();
         
         model.addAttribute("baseUrl", baseUrl);
-        model.addAttribute("articles", articleService.listPublishedArticles(Pageable.unpaged()).getContent());
+        List<ArticleDto> publishedArticles = articleService.listPublishedArticles(Pageable.unpaged()).getContent();
+        model.addAttribute("articles", publishedArticles);
+        // 文章 loc：编码后的 slug 绝对地址，按 id 索引
+        Map<Long, String> articleUrls = publishedArticles.stream()
+                .collect(Collectors.toMap(ArticleDto::getId,
+                        a -> buildEncodedUrl(baseUrl, a.getPublicUrl())));
+        model.addAttribute("articleUrls", articleUrls);
         model.addAttribute("categories", categoryService.listCategoryTree());
         model.addAttribute("tags", tagService.listAllTags());
         model.addAttribute("toolPages", ToolPage.loadFromClasspath());

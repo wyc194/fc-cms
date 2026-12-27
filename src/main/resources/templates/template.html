@@ -14,6 +14,7 @@
     <meta name="keywords" th:content="${keywords ?: (tenantConfig?.webInfo?.keywords)}">
     <meta name="robots" content="index,follow">
     <link rel="canonical" th:href="${currentUrl}">
+    <link rel="alternate" type="application/rss+xml" th:title="${tenantConfig?.name ?: 'FreeCity'} + ' RSS 订阅'" th:href="@{/rss.xml}">
     <link rel="shortcut icon" th:href="${tenantConfig?.webInfo?.favicon ?: '/img/favicon.ico'}">
     <style th:if="${tenantConfig?.customCode?.css}" th:text="${tenantConfig.customCode.css}"></style>
     <script th:if="${tenantConfig?.customCode?.js}" th:text="${tenantConfig.customCode.js}" th:attr="nonce=${cspNonce}"></script>
@@ -27,13 +28,13 @@
         <meta property="og:type" content="article">
         <meta property="og:site_name" th:content="${tenantConfig?.name ?: 'FreeCity'}">
         <meta property="og:title" th:content="${article.title}">
-        <meta property="og:description" th:content="${article.summary}">
+        <meta property="og:description" th:content="${article.seoDescription ?: article.summary}">
         <meta property="og:url" th:content="${currentUrl}">
         <meta property="og:image" th:content="${article.thumbnail ?: (tenantConfig?.webInfo?.logo ?: '/img/avatar.png')}">
         <meta property="og:locale" content="zh_CN">
         <meta name="twitter:card" content="summary_large_image">
         <meta name="twitter:title" th:content="${article.title}">
-        <meta name="twitter:description" th:content="${article.summary}">
+        <meta name="twitter:description" th:content="${article.seoDescription ?: article.summary}">
         <meta name="twitter:image" th:content="${article.thumbnail ?: (tenantConfig?.webInfo?.logo ?: '/img/avatar.png')}">
         <meta property="article:published_time" th:if="${article.createTime != null}" th:content="${#temporals.format(article.createTime, 'yyyy-MM-dd''T''HH:mm:ss')}">
         <meta property="article:modified_time" th:if="${article.updateTime != null}" th:content="${#temporals.format(article.updateTime, 'yyyy-MM-dd''T''HH:mm:ss')}">
@@ -41,14 +42,14 @@
         <th:block th:each="t : ${article.tags}">
             <meta property="article:tag" th:content="${t.name}">
         </th:block>
-        <link rel="prev" th:if="${prevArticle != null}" th:href="@{'/article/' + ${prevArticle.id}}">
-        <link rel="next" th:if="${nextArticle != null}" th:href="@{'/article/' + ${nextArticle.id}}">
+        <link rel="prev" th:if="${prevArticle != null}" th:href="${prevArticle.publicUrl}">
+        <link rel="next" th:if="${nextArticle != null}" th:href="${nextArticle.publicUrl}">
         <script type="application/ld+json" th:inline="javascript" th:attr="nonce=${cspNonce}">
         {
           "@context": "https://schema.org",
           "@type": "Article",
           "headline": [[${article.title}]],
-          "description": [[${article.summary}]],
+          "description": [[${article.seoDescription ?: article.summary}]],
           "image": [[${article.thumbnail ?: (tenantConfig?.webInfo?.logo ?: '/img/avatar.png')}]],
           "datePublished": [[${article.createTime != null} ? ${#temporals.format(article.createTime, 'yyyy-MM-dd''T''HH:mm:ss')} : '']],
           "dateModified": [[${article.updateTime != null} ? ${#temporals.format(article.updateTime, 'yyyy-MM-dd''T''HH:mm:ss')} : '']],
@@ -398,7 +399,7 @@
     </div>
     <div class="aside-list">
         <div class="aside-list-item" th:each="article : ${recentArticles}">
-            <a class="thumbnail" th:href="@{'/article/' + ${article.id}}" th:title="${article.title}">
+            <a class="thumbnail" th:href="${article.publicUrl}" th:title="${article.title}">
                 <img th:src="${tenantConfig?.webInfo?.loadingImg ?: '/img/loading.gif'}"
                     th:data-lazy-src="${article.thumbnail ?: (tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg')}"
                     th:data-not-found-img="${tenantConfig?.webInfo?.notFoundImg ?: '/img/404.jpg'}"
@@ -406,7 +407,7 @@
                     th:alt="${article.title}">
             </a>
             <div class="content">
-                <a class="title" th:href="@{'/article/' + ${article.id}}" th:title="${article.title}" th:text="${article.title}"></a>
+                <a class="title" th:href="${article.publicUrl}" th:title="${article.title}" th:text="${article.title}"></a>
                 <time th:datetime="${article.createTime}"
                       th:title="'发表于 ' + ${#temporals.format(article.createTime, 'yyyy-MM-dd HH:mm:ss')}"
                       th:text="${#temporals.format(article.createTime, 'yyyy-MM-dd')}"></time>

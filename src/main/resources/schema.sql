@@ -98,6 +98,9 @@ CREATE TABLE IF NOT EXISTS article (
     like_count INT DEFAULT 0 COMMENT '点赞数',
     published TINYINT DEFAULT 0 COMMENT '是否发布',
     top TINYINT DEFAULT 0 COMMENT '是否置顶',
+    slug VARCHAR(120) COMMENT 'URL别名（标题原文-随机后缀）',
+    seo_description VARCHAR(255) COMMENT 'SEO描述',
+    seo_keywords VARCHAR(255) COMMENT 'SEO关键词',
     category_id BIGINT COMMENT '分类ID',
     tenant_id BIGINT NOT NULL COMMENT '租户ID',
     create_time DATETIME NOT NULL COMMENT '创建时间',
@@ -106,7 +109,7 @@ CREATE TABLE IF NOT EXISTS article (
     INDEX idx_create_time (create_time),
     INDEX idx_view_count (view_count),
     INDEX idx_published_top (published, top, create_time),
-    INDEX idx_tenant_id (tenant_id)
+    UNIQUE KEY uk_tenant_slug (tenant_id, slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='文章表';
 
 -- 创建文章标签关联表

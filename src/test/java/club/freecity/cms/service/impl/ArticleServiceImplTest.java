@@ -1,5 +1,6 @@
 package club.freecity.cms.service.impl;
 
+import club.freecity.cms.common.TenantContext;
 import club.freecity.cms.dto.ArticleDto;
 import club.freecity.cms.entity.Article;
 import club.freecity.cms.entity.Category;
@@ -29,6 +30,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -197,5 +199,142 @@ class ArticleServiceImplTest {
         // Assert
         assertThat(testArticle.getViewCount()).isEqualTo(1);
         verify(articleRepository).save(testArticle);
+    }
+
+    @Test
+    @DisplayName("新建文章 - 未填 slug 时按标题自动生成（中文保留+随机后缀）")
+    void saveArticle_AutoGeneratesSlugFromTitle() {
+        // Arrange
+        ArticleDto dto = new ArticleDto();
+        dto.setTitle("Java 21 虚拟线程");
+        dto.setContent("Content");
+        when(articleRepository.save(any(Article.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        ArticleDto result = articleService.saveArticle(dto);
+
+        // Assert
+        assertThat(result.getSlug()).matches("^java-21-虚拟线程-[A-Za-z0-9]{6}$");
+    }
+
+    @Test
+    @DisplayName("新建文章 - 手填 slug 与同租户冲突时改写为语义段-随机后缀")
+    void saveArticle_HandFilledSlug_ConflictRewritesWithRandomSuffix() {
+        // Arrange
+        TenantContext.setCurrentTenant(7L, "test");
+        try {
+            ArticleDto dto = new ArticleDto();
+            dto.setTitle("Whatever");
+            dto.setSlug("my-post");
+            // 第一次判重（原值）冲突，改写后的随机候选不再冲突
+            when(articleRepository.existsBySlugAndTenantId(anyString(), ArgumentMatchers.eq(7L)))
+                    .thenReturn(true, false);
+            when(articleRepository.save(any(Article.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            // Act
+            ArticleDto result = articleService.saveArticle(dto);
+
+            // Assert
+            assertThat(result.getSlug()).startsWith("my-post-").isNotEqualTo("my-post");
+            verify(articleRepository).existsBySlugAndTenantId("my-post", 7L);
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("新建文章 - 重试耗尽仍冲突时抛业务异常而非唯一键 500")
+    void saveArticle_SlugRetriesExhausted_ThrowsBusinessException() {
+        // Arrange
+        TenantContext.setCurrentTenant(7L, "test");
+        try {
+            ArticleDto dto = new ArticleDto();
+            dto.setTitle("Whatever");
+            dto.setSlug("my-post");
+            // 所有候选（含重试改写）均判重冲突
+            when(articleRepository.existsBySlugAndTenantId(anyString(), ArgumentMatchers.eq(7L)))
+                    .thenReturn(true);
+
+            // Act & Assert
+            assertThatThrownBy(() -> articleService.saveArticle(dto))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("无法生成唯一的文章链接别名");
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("更新文章 - 未传 slug 时保持原值，链接稳定")
+    void updateArticle_SlugStable_WhenNotProvided() {
+        // Arrange
+        testArticle.setSlug("old-slug");
+        testArticle.setTenantId(7L);
+        ArticleDto dto = new ArticleDto();
+        dto.setId(1L);
+        dto.setTitle("Renamed Title");
+        dto.setContent("New Content");
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(testArticle));
+        when(articleRepository.save(any(Article.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        ArticleDto result = articleService.updateArticle(dto);
+
+        // Assert
+        assertThat(result.getSlug()).isEqualTo("old-slug");
+        verify(articleRepository, never()).existsBySlugAndTenantIdAndIdNot(anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("更新文章 - 显式传 slug 且不冲突时生效；SEO 字段仅显式传值才覆盖")
+    void updateArticle_SlugChanges_WhenProvided_AndSeoNullGuard() {
+        // Arrange
+        testArticle.setSlug("old-slug");
+        testArticle.setSeoDescription("keep-me");
+        testArticle.setTenantId(7L);
+        ArticleDto dto = new ArticleDto();
+        dto.setId(1L);
+        dto.setTitle("T");
+        dto.setContent("C");
+        dto.setSlug("new-slug");
+        dto.setSeoKeywords("java");
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(testArticle));
+        when(articleRepository.existsBySlugAndTenantIdAndIdNot("new-slug", 7L, 1L)).thenReturn(false);
+        when(articleRepository.save(any(Article.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        ArticleDto result = articleService.updateArticle(dto);
+
+        // Assert
+        assertThat(result.getSlug()).isEqualTo("new-slug");
+        // seoKeywords 显式传入被覆盖；seoDescription 未传保留原值
+        assertThat(result.getSeoKeywords()).isEqualTo("java");
+        assertThat(result.getSeoDescription()).isEqualTo("keep-me");
+    }
+
+    @Test
+    @DisplayName("按 slug 与当前租户查找文章并渲染 Markdown")
+    void getArticleBySlug_Found() {
+        // Arrange
+        TenantContext.setCurrentTenant(7L, "test");
+        try {
+            when(articleRepository.findBySlugAndTenantId("some-slug", 7L)).thenReturn(Optional.of(testArticle));
+
+            // Act
+            ArticleDto result = articleService.getArticleBySlug("some-slug");
+
+            // Assert
+            assertThat(result).isNotNull();
+            assertThat(result.getTitle()).isEqualTo("Test Title");
+            assertThat(result.getRenderedContent()).isNotNull();
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("无租户上下文时 getArticleBySlug 返回 null，避免串租户")
+    void getArticleBySlug_NoTenantContext_ReturnsNull() {
+        assertThat(articleService.getArticleBySlug("anything")).isNull();
     }
 }

@@ -58,4 +58,13 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
     @Modifying
     @Query("UPDATE Article a SET a.commentCount = COALESCE(a.commentCount, 0) + :delta WHERE a.id = :id")
     void incrementCommentCount(Long id, int delta);
+
+    /** 按 slug 与租户查找（显式租户维度，不依赖会话过滤器）。 */
+    Optional<Article> findBySlugAndTenantId(String slug, Long tenantId);
+
+    /** 租户内 slug 唯一性校验（更新时排除自身）。 */
+    boolean existsBySlugAndTenantIdAndIdNot(String slug, Long tenantId, Long id);
+
+    /** 租户内 slug 唯一性校验（新增场景）。 */
+    boolean existsBySlugAndTenantId(String slug, Long tenantId);
 }

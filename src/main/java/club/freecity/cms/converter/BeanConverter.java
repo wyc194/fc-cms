@@ -75,6 +75,9 @@ public class BeanConverter {
         dto.setContent(entity.getContent());
         dto.setSummary(entity.getSummary());
         dto.setThumbnail(entity.getThumbnail());
+        dto.setSlug(entity.getSlug());
+        dto.setSeoDescription(entity.getSeoDescription());
+        dto.setSeoKeywords(entity.getSeoKeywords());
         dto.setViewCount(entity.getViewCount());
         dto.setCommentCount(entity.getCommentCount());
         dto.setLikeCount(entity.getLikeCount());
@@ -299,6 +302,9 @@ public class BeanConverter {
         entity.setContent(dto.getContent());
         entity.setSummary(dto.getSummary());
         entity.setThumbnail(dto.getThumbnail());
+        entity.setSlug(dto.getSlug());
+        entity.setSeoDescription(dto.getSeoDescription());
+        entity.setSeoKeywords(dto.getSeoKeywords());
         entity.setViewCount(dto.getViewCount());
         entity.setCommentCount(dto.getCommentCount());
         entity.setLikeCount(dto.getLikeCount());
